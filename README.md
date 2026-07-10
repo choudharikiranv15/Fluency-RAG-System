@@ -54,8 +54,31 @@ flowchart TD
     F <-->|Reasoning & Generation| G
 ```
 
-**Data Flow:** User uploads documents/links → Loaders extract text → Chunked & embedded → Stored in ChromaDB → User asks question → Agents search & retrieve → LLM generates answer with citations.
+### 🔄 How the Agentic Workflow Pipeline Works
 
+The **Agentic Workflow Pipeline** (Node F) is the brain of the system, acting as an intelligent intermediary between raw data, the vector database, and the Large Language Model (LLM). It abandons traditional linear prompt chaining in favor of a dynamic, reasoning-based approach (often using the ReAct pattern). 
+
+Here are the key components and how they operate within the pipeline:
+
+1. **Ingestion & Processing Component**: 
+   - Receives extracted text from the Document Loaders (PDF, DOCX, etc.) or Web Crawler.
+   - Applies the recursive chunking strategy to break text into manageable, overlapping segments.
+   - Passes chunks to the Embedding Model (Node G) to generate semantic vectors, which are then stored in ChromaDB (Node E).
+
+2. **The Planner Agent**: 
+   - When a user asks a question via the frontend, the Planner evaluates the query's intent.
+   - It formulates an optimized search strategy, deciding which keywords or semantic concepts will yield the best results from the vector store.
+
+3. **The Retriever Component**: 
+   - Executes the semantic search against ChromaDB using vector similarity.
+   - Retrieves the top most relevant chunks and securely passes them back to the reasoning pipeline.
+
+4. **The Validator Agent**:
+   - Evaluates the retrieved context to ensure it actually contains the answer to the user's question. 
+   - It packages the verified context and the user query, instructing the LLM (Node G) to generate an answer *strictly grounded* in the retrieved sources. If the answer isn't in the context, the bot is instructed to admit it doesn't know.
+
+5. **Generation & Citation Mapping**:
+   - The LLM generates the response, and the pipeline maps the utilized context chunks back to their original source files or URLs. It appends these as verified citations before streaming the final response to the user.
 ---
 
 ## 🧠 System Design Strategies
