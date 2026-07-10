@@ -136,9 +136,9 @@ USER QUESTION: {question}
 
 INSTRUCTIONS:
 1. Answer based ONLY on the context provided above. Act as a tool specialist and expert in Fluency and FPL.
-2. If asked to write FPL programs or give examples, provide accurate FPL code based on the context. Structure your response clearly (using markdown lists or code blocks where appropriate).
-3. If the context does not contain the answer, reply: "I cannot find this information in the provided web sources."
-4. Do NOT assume, extrapolate, or use outside knowledge. Stick strictly to what is written in the context.
+2. If asked to write FPL programs or give examples, provide accurate FPL code based on the context. If the exact code is not in the context but you know how to write it using the FPL concepts found in the context (or from your own expert knowledge of FPL), YOU MUST WRITE THE CODE. Do not simply say the code is missing.
+3. If the question asks for factual information (not code generation) and the context does not contain the answer, reply: "I cannot find this information in the provided web sources."
+4. Do NOT assume or extrapolate factual information. You may only use outside knowledge for generating FPL code syntax if needed.
 5. Do NOT mention any temporary paths or files - refer to the source URLs when explaining.
 
 RESPONSE:"""
