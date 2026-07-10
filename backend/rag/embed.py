@@ -1,26 +1,17 @@
 """
 Embedding Module
 
-This module provides text embedding functionality.
+This module provides text embedding functionality using modern, high-quality models.
 
-Key Concept: What are Embeddings?
-------------------------------------
-Embeddings are numerical representations of text that capture semantic meaning.
-
-Example:
-- "The cat sat on the mat" → [0.2, 0.8, 0.1, 0.5, ...]
-- "A feline rested on the rug" → [0.21, 0.79, 0.12, 0.51, ...]
-
-Notice: Similar meanings = similar numbers!
-
-Why do we need embeddings?
-- Computers can't understand "meaning" directly
-- Embeddings convert meaning into math
-- This allows us to find similar documents using vector similarity
+Embedding Strategy (2026):
+---------------------------
+We use Google's Gemini Embedding model as the primary embedding engine for
+cloud-quality semantic representations. A local HuggingFace model serves as
+a zero-cost fallback for offline or API-limited scenarios.
 
 Two Options:
-1. Google Gemini Embeddings (Cloud, High Quality)
-2. HuggingFace Local Embeddings (Free, Runs on your machine)
+1. Google Gemini Embedding (Cloud, Highest Quality, 768-dim)
+2. HuggingFace all-mpnet-base-v2 (Local, Free, 768-dim)
 """
 
 from langchain_community.embeddings import HuggingFaceEmbeddings
@@ -47,11 +38,11 @@ def get_embeddings(use_local=True):
     
     # For initial testing, use local embeddings to avoid rate limits
     if use_local:
-        print("[LOCAL] Using HuggingFace embeddings (all-MiniLM-L6-v2)")
-        print("   First run will download the model (~80MB)")
+        print("[LOCAL] Using HuggingFace embeddings (all-mpnet-base-v2)")
+        print("   First run will download the model (~420MB)")
         
         return HuggingFaceEmbeddings(
-            model_name="all-MiniLM-L6-v2",
+            model_name="all-mpnet-base-v2",
             model_kwargs={'device': 'cpu'},  # Use 'cuda' if you have GPU
             encode_kwargs={'normalize_embeddings': True}  # Improves similarity search
         )
@@ -61,9 +52,9 @@ def get_embeddings(use_local=True):
     
     if api_key:
         try:
-            print("[EMBED] Using Google Gemini Embeddings (Cloud)")
+            print("[EMBED] Using Google Gemini Embedding (Cloud)")
             return GoogleGenerativeAIEmbeddings(
-                model="models/embedding-001",
+                model="models/gemini-embedding-exp-03-07",
                 google_api_key=api_key
             )
         except Exception as e:
@@ -71,11 +62,11 @@ def get_embeddings(use_local=True):
             print("[WARN] Falling back to local embeddings...")
     
     # Fallback to local embeddings
-    print("[EMBED] Using local HuggingFace embeddings (all-MiniLM-L6-v2)")
-    print("   First run will download the model (~80MB)")
+    print("[EMBED] Using local HuggingFace embeddings (all-mpnet-base-v2)")
+    print("   First run will download the model (~420MB)")
     
     return HuggingFaceEmbeddings(
-        model_name="all-MiniLM-L6-v2",
+        model_name="all-mpnet-base-v2",
         model_kwargs={'device': 'cpu'},  # Use 'cuda' if you have GPU
         encode_kwargs={'normalize_embeddings': True}  # Improves similarity search
     )
