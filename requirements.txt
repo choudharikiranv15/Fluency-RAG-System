@@ -18,3 +18,4 @@ requests
 slowapi
 beautifulsoup4
 google-generativeai
+rank-bm25
