@@ -1,0 +1,69 @@
+# Python
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+
+# Environment
+.env
+
+# Database
+chroma_db/
+*.db
+
+# Node
+node_modules/
+.next/
+out/
+build/
+dist/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test files
+test_*.py
+*_test_output.txt
+gemini_*.txt
+show_*.py
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Frontend specific (if applicable, adjust paths)
+frontend/react-ui/node_modules/
+frontend/react-ui/dist/
+frontend/react-ui/.env.local
+frontend/react-ui/.env
+frontend/react-ui/npm-debug.log*
+frontend/react-ui/yarn-debug.log*
+frontend/react-ui/yarn-error.log*
+
+# IDEs
+.vscode/
+.idea/
+
+# Windows
+Thumbs.db
+AI_Engineer_Assignment.pdf
+Agentic_RAG_System_Design.pdf
+PLAN.md
+TODO.md
+INTERVIEW_PREP.md
