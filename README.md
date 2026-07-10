@@ -11,7 +11,8 @@ This system allows users to seamlessly ingest knowledge from multiple sources (d
 ### **Core Capabilities**
 - **Multi-Format & Web Ingestion:** Support for PDF, DOCX, PPTX, XLSX, TXT files, and deep web crawling.
 - **Agentic Reasoning:** Uses the ReAct pattern to autonomously plan, search, and answer questions.
-- **Semantic Search:** Powered by ChromaDB and high-quality embeddings.
+- **Hybrid Semantic Search:** Combines dense vector embeddings (ChromaDB) and sparse keyword search (BM25) using Reciprocal Rank Fusion for high recall.
+- **Cross-Encoder Reranking:** Applies a secondary machine learning model (`ms-marco-MiniLM-L-6-v2`) to rerank search results for maximal precision.
 - **Source Citations:** Every answer cites specific documents and URLs.
 
 ### **Production-Ready Security**
@@ -39,8 +40,10 @@ flowchart TD
     C[Document Loaders]:::api
     D[Web Crawler]:::api
     E[(ChromaDB Vector Store)]:::db
+    E2[(BM25 Keyword Store)]:::db
     F[Agentic Workflow Pipeline]:::api
-    G[Gemini LLM / Embedding Model]:::llm
+    G[Gemini LLM]:::llm
+    H[HF Embedding & Reranker]:::llm
 
     %% Connections
     A <-->|HTTP/REST| B
@@ -48,8 +51,10 @@ flowchart TD
     B --> D
     C -->|Extract Text| F
     D -->|Scrape Web| F
-    F <-->|Generate Embeddings| G
-    F <-->|Store & Query Vectors| E
+    F <-->|Generate Embeddings| H
+    F <-->|Store & Query Dense Vectors| E
+    F <-->|Store & Query Sparse Keywords| E2
+    F <-->|Rerank Results| H
     B <-->|Chat & Retrieval| F
     F <-->|Reasoning & Generation| G
 ```
@@ -63,19 +68,20 @@ Here are the key components and how they operate within the pipeline:
 1. **Ingestion & Processing Component**: 
    - Receives extracted text from the Document Loaders (PDF, DOCX, etc.) or Web Crawler.
    - Applies the recursive chunking strategy to break text into manageable, overlapping segments.
-   - Passes chunks to the Embedding Model (Node G) to generate semantic vectors, which are then stored in ChromaDB (Node E).
+   - Generates high-quality semantic vectors using `all-mpnet-base-v2` and stores them in ChromaDB (Node E), while simultaneously building a sparse keyword index in BM25 (Node E2).
 
 2. **The Planner Agent**: 
    - When a user asks a question via the frontend, the Planner evaluates the query's intent.
-   - It formulates an optimized search strategy, deciding which keywords or semantic concepts will yield the best results from the vector store.
+   - It formulates an optimized search strategy, deciding which keywords or semantic concepts will yield the best results from the hybrid stores.
 
-3. **The Retriever Component**: 
-   - Executes the semantic search against ChromaDB using vector similarity.
-   - Retrieves the top most relevant chunks and securely passes them back to the reasoning pipeline.
+3. **Hybrid Retriever & Reranker**: 
+   - Executes a parallel search: Semantic search against ChromaDB and Keyword search against BM25.
+   - Merges the two result sets using **Reciprocal Rank Fusion (RRF)**.
+   - Passes the merged candidates through a **Cross-Encoder Reranker** (`ms-marco-MiniLM-L-6-v2`) to surface the absolute most relevant chunks based on deep semantic matching between query and context.
 
 4. **The Validator Agent**:
-   - Evaluates the retrieved context to ensure it actually contains the answer to the user's question. 
-   - It packages the verified context and the user query, instructing the LLM (Node G) to generate an answer *strictly grounded* in the retrieved sources. If the answer isn't in the context, the bot is instructed to admit it doesn't know.
+   - Evaluates the retrieved top-K context to ensure it actually contains the answer to the user's question. 
+   - It packages the verified context and the user query, instructing the LLM (Node G) to generate an answer *strictly grounded* in the retrieved sources, or to write custom queries (e.g., FPL scripts) utilizing the contextual knowledge.
 
 5. **Generation & Citation Mapping**:
    - The LLM generates the response, and the pipeline maps the utilized context chunks back to their original source files or URLs. It appends these as verified citations before streaming the final response to the user.
@@ -88,7 +94,7 @@ Our architecture incorporates several modern system design strategies to ensure 
 1. **Decoupled Architecture:** The frontend (React) and backend (FastAPI) are completely separated. This allows independent scaling, deployment, and technology upgrades.
 2. **Asynchronous Processing:** The FastAPI backend relies on asynchronous processing (`async/await`) to handle multiple concurrent requests without blocking, enabling high-throughput data ingestion and responsive chat streaming.
 3. **Agentic RAG Pattern:** Rather than a simple prompt chain, we utilize an agentic reasoning loop. The AI acts as a "Planner" and "Validator" to evaluate if the retrieved context is sufficient, ensuring fewer hallucinations and higher accuracy.
-4. **Local Vector Store for Low Latency:** By using ChromaDB as a local persistent vector store, we achieve sub-millisecond retrieval latency without the network overhead of cloud-based vector databases.
+4. **Two-Stage Hybrid Retrieval:** By combining dense vectors (ChromaDB) with sparse keyword matching (BM25), the system achieves near-perfect recall. The second stage applies a cross-encoder to re-score the candidates, producing state-of-the-art retrieval precision.
 
 ---
 
@@ -106,8 +112,11 @@ To optimize retrieval accuracy, we employ an advanced chunking strategy:
 
 - **Frontend:** React, Vite, Tailwind CSS, Lucide Icons
 - **Backend:** Python, FastAPI, Uvicorn, SlowAPI (Rate Limiting)
-- **AI/LLM:** Google Gemini API, LangChain
+- **AI/LLM:** Google Gemini API 
+- **Embeddings:** HuggingFace `all-mpnet-base-v2`
+- **Reranker:** HuggingFace Cross-Encoder `ms-marco-MiniLM-L-6-v2`
 - **Vector Database:** ChromaDB
+- **Keyword Database:** BM25 (`rank-bm25`)
 
 > **Performance Note:** FastAPI was selected for its native `async` support and high performance. It is served by **Uvicorn**, a lightning-fast ASGI server built on `uvloop`, enabling high-concurrency handling and real-time token streaming.
 
