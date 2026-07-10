@@ -36,6 +36,7 @@ if sys.platform.startswith('win'):
 from backend.rag.ingest import ingest_urls
 from backend.agents.planner import ask_question
 from backend.db.chroma import get_chroma_client, CHROMA_DB_DIR
+from backend.rag.bm25 import remove_from_bm25_index, clear_bm25_index
 
 # Initialize rate limiter
 limiter = Limiter(key_func=get_remote_address)
@@ -344,6 +345,8 @@ async def delete_document(url: str):
 
         if ids_to_delete:
             collection.delete(ids=ids_to_delete)
+            # Also remove from BM25 index
+            remove_from_bm25_index(url)
             return {
                 "status": "success",
                 "message": f"Successfully deleted URL {url} ({len(ids_to_delete)} chunks removed)"
@@ -367,9 +370,11 @@ async def clear_database():
     try:
         client = get_chroma_client()
         client.reset()
+        # Also clear BM25 index
+        clear_bm25_index()
         return {
             "status": "success",
-            "message": "Vector database cleared successfully"
+            "message": "Vector database and BM25 index cleared successfully"
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to clear database: {str(e)}")
