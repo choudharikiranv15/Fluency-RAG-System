@@ -5,7 +5,7 @@ This module handles:
 1. Crawling/scraping content from target web links.
 2. Chunking web pages into smaller texts.
 3. Generating text embeddings.
-4. Storing the chunks in Chroma vector database.
+4. Storing the chunks in Chroma vector database AND the BM25 keyword index.
 """
 
 from typing import List, Dict, Any
@@ -16,6 +16,7 @@ from langchain_core.documents import Document
 from backend.rag.embed import get_embeddings
 from backend.db.chroma import get_chroma_client, CHROMA_DB_DIR
 from backend.loaders.web import crawl_domain, load_url
+from backend.rag.bm25 import add_to_bm25_index
 
 
 def ingest_urls(urls: List[str], max_depth: int = 1, max_pages: int = 25) -> Dict[str, Any]:
@@ -81,7 +82,7 @@ def ingest_urls(urls: List[str], max_depth: int = 1, max_pages: int = 25) -> Dic
     stats["total_chunks"] = len(splits)
     print(f"[OK] Created {len(splits)} chunks")
     
-    # Step 3: Embedding and Storage
+    # Step 3: Embedding and Storage (ChromaDB)
     print("\n" + "="*60)
     print("STEP 3: GENERATING EMBEDDINGS & STORING IN CHROMADB")
     print("="*60)
@@ -97,6 +98,13 @@ def ingest_urls(urls: List[str], max_depth: int = 1, max_pages: int = 25) -> Dic
     
     print(f"Adding {len(splits)} chunks to vector database...")
     vector_store.add_documents(documents=splits)
+    
+    # Step 4: BM25 Keyword Index
+    print("\n" + "="*60)
+    print("STEP 4: INDEXING IN BM25 KEYWORD STORE")
+    print("="*60)
+    
+    add_to_bm25_index(splits)
     
     print(f"\n[OK] INGESTION COMPLETE!")
     print(f"   URLs processed successfully: {stats['urls_processed']}")
