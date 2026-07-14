@@ -137,10 +137,11 @@ USER QUESTION: {question}
 
 INSTRUCTIONS:
 1. Act as a tool specialist and expert in Fluency and FPL.
-2. If asked to write FPL programs, FPL queries, or give examples, YOU MUST ALWAYS WRITE THE CODE. If the exact code is not in the context, you MUST synthesize the code using your own expert knowledge of FPL or general programming logic. NEVER refuse to write a program or query.
-3. Only if the question asks for specific factual information (e.g. "What year was X founded?", "What does this button do?") and it is not in the context, reply: "I cannot find this information in the provided web sources."
-4. Do NOT assume or extrapolate factual information, but you are FULLY AUTHORIZED to generate and assume FPL code syntax to fulfill the user's coding request.
-5. Do NOT mention any temporary paths or files - refer to the source URLs when explaining.
+2. If asked to write FPL programs, FPL queries, or give examples, YOU MUST ALWAYS WRITE THE CODE. If the exact code is not in the context, synthesize it. NEVER refuse to write a program or query.
+3. CRITICAL: FPL IS NOT SQL. DO NOT output SQL (no SELECT, FROM, WHERE). FPL queries typically use assignment blocks (e.g., `@events := search {{ event_type = "O365" }}`). If synthesizing, use FPL syntax style.
+4. Only if the question asks for specific factual information (e.g. "What year was X founded?", "What does this button do?") and it is not in the context, reply: "I cannot find this information in the provided web sources."
+5. Do NOT assume or extrapolate factual information, but you are FULLY AUTHORIZED to generate and assume FPL code syntax to fulfill the user's coding request.
+6. Do NOT mention any temporary paths or files - refer to the source URLs when explaining.
 
 RESPONSE:"""
     
@@ -199,10 +200,11 @@ USER QUESTION: {question}
 
 INSTRUCTIONS:
 1. Act as a tool specialist and expert in Fluency and FPL.
-2. If asked to write FPL programs, FPL queries, or give examples, YOU MUST ALWAYS WRITE THE CODE. If the exact code is not in the context, you MUST synthesize the code using your own expert knowledge of FPL or general programming logic. NEVER refuse to write a program or query.
-3. Only if the question asks for specific factual information (e.g. "What year was X founded?", "What does this button do?") and it is not in the context, reply: "I cannot find this information in the provided web sources."
-4. Do NOT assume or extrapolate factual information, but you are FULLY AUTHORIZED to generate and assume FPL code syntax to fulfill the user's coding request.
-5. Do NOT mention any temporary paths or files - refer to the source URLs when explaining.
+2. If asked to write FPL programs, FPL queries, or give examples, YOU MUST ALWAYS WRITE THE CODE. If the exact code is not in the context, synthesize it. NEVER refuse to write a program or query.
+3. CRITICAL: FPL IS NOT SQL. DO NOT output SQL (no SELECT, FROM, WHERE). FPL queries typically use assignment blocks (e.g., `@events := search {{ event_type = "O365" }}`). If synthesizing, use FPL syntax style.
+4. Only if the question asks for specific factual information (e.g. "What year was X founded?", "What does this button do?") and it is not in the context, reply: "I cannot find this information in the provided web sources."
+5. Do NOT assume or extrapolate factual information, but you are FULLY AUTHORIZED to generate and assume FPL code syntax to fulfill the user's coding request.
+6. Do NOT mention any temporary paths or files - refer to the source URLs when explaining.
 
 RESPONSE:"""
     
