@@ -10,6 +10,8 @@ from backend.rag.search import search_documents
 import os
 from dotenv import load_dotenv
 import requests
+import json
+from typing import List, Optional
 
 load_dotenv()
 
@@ -127,7 +129,6 @@ def ask_question(question: str, verbose: bool = True, provider: str = "auto") ->
     # Generate answer using LLM
     prompt = f"""You are "FluencyBot", an expert tool specialist for Fluency and the Fluency Programming Language (FPL).
 You gather information regarding both, answer user queries perfectly, and write FPL programs when requested.
-Answer questions based strictly on the crawled web sources. Provide clear, well-structured answers using only the provided context.
 
 CRAWLED CONTEXT SOURCES:
 {context}
@@ -135,10 +136,10 @@ CRAWLED CONTEXT SOURCES:
 USER QUESTION: {question}
 
 INSTRUCTIONS:
-1. Answer based ONLY on the context provided above. Act as a tool specialist and expert in Fluency and FPL.
-2. If asked to write FPL programs or give examples, provide accurate FPL code based on the context. If the exact code is not in the context but you know how to write it using the FPL concepts found in the context (or from your own expert knowledge of FPL), YOU MUST WRITE THE CODE. Do not simply say the code is missing.
-3. If the question asks for factual information (not code generation) and the context does not contain the answer, reply: "I cannot find this information in the provided web sources."
-4. Do NOT assume or extrapolate factual information. You may only use outside knowledge for generating FPL code syntax if needed.
+1. Act as a tool specialist and expert in Fluency and FPL.
+2. If asked to write FPL programs, FPL queries, or give examples, YOU MUST ALWAYS WRITE THE CODE. If the exact code is not in the context, you MUST synthesize the code using your own expert knowledge of FPL or general programming logic. NEVER refuse to write a program or query.
+3. Only if the question asks for specific factual information (e.g. "What year was X founded?", "What does this button do?") and it is not in the context, reply: "I cannot find this information in the provided web sources."
+4. Do NOT assume or extrapolate factual information, but you are FULLY AUTHORIZED to generate and assume FPL code syntax to fulfill the user's coding request.
 5. Do NOT mention any temporary paths or files - refer to the source URLs when explaining.
 
 RESPONSE:"""
@@ -155,6 +156,79 @@ RESPONSE:"""
         "context": context,
         "sources": sources
     }
+
+
+def ask_question_stream(question: str, history: List[dict] = None, filter_domain: Optional[str] = None, provider: str = "auto"):
+    """
+    Generator that streams the LLM answer.
+    """
+    history = history or []
+    
+    # Format history string
+    history_context = ""
+    if history:
+        history_context = "PREVIOUS CONVERSATION HISTORY:\n"
+        for msg in history:
+            role = "User" if msg.get("role") == "user" else "Assistant"
+            history_context += f"{role}: {msg.get('content')}\n"
+        history_context += "\n"
+
+    # Retrieve relevant documents
+    search_results = search_documents(question, n_results=5, filter_domain=filter_domain)
+    
+    if not search_results:
+        yield {"type": "answer", "content": "I couldn't find any relevant information in my indexed links."}
+        return
+    
+    context_parts = []
+    for i, result in enumerate(search_results, 1):
+        content = result['content']
+        source = result['metadata'].get('source', 'unknown')
+        title = result['metadata'].get('title', 'Web Page')
+        context_parts.append(f"Document {i} ({title}):\n{content}\nSource URL: {source}")
+    
+    context = "\n\n---\n\n".join(context_parts)
+    
+    prompt = f"""You are "FluencyBot", an expert tool specialist for Fluency and the Fluency Programming Language (FPL).
+You gather information regarding both, answer user queries perfectly, and write FPL programs when requested.
+
+{history_context}CRAWLED CONTEXT SOURCES:
+{context}
+
+USER QUESTION: {question}
+
+INSTRUCTIONS:
+1. Act as a tool specialist and expert in Fluency and FPL.
+2. If asked to write FPL programs, FPL queries, or give examples, YOU MUST ALWAYS WRITE THE CODE. If the exact code is not in the context, you MUST synthesize the code using your own expert knowledge of FPL or general programming logic. NEVER refuse to write a program or query.
+3. Only if the question asks for specific factual information (e.g. "What year was X founded?", "What does this button do?") and it is not in the context, reply: "I cannot find this information in the provided web sources."
+4. Do NOT assume or extrapolate factual information, but you are FULLY AUTHORIZED to generate and assume FPL code syntax to fulfill the user's coding request.
+5. Do NOT mention any temporary paths or files - refer to the source URLs when explaining.
+
+RESPONSE:"""
+    
+    # Check provider logic
+    if provider == "auto" or provider == "gemini":
+        try:
+            api_key = os.getenv("GOOGLE_API_KEY")
+            genai.configure(api_key=api_key)
+            model = genai.GenerativeModel('gemini-2.5-flash')
+            response = model.generate_content(prompt, stream=True)
+            for chunk in response:
+                if chunk.text:
+                    yield {"type": "answer", "content": chunk.text}
+        except Exception as e:
+            if provider == "gemini":
+                yield {"type": "error", "message": f"Gemini error: {str(e)}"}
+            else:
+                # Fallback to OpenRouter (non-streaming for simplicity in fallback)
+                yield {"type": "answer", "content": get_openrouter_response(prompt)}
+    elif provider == "openrouter":
+        try:
+            # We can implement OpenRouter streaming later or just return it as a single chunk for now
+            answer = get_openrouter_response(prompt)
+            yield {"type": "answer", "content": answer}
+        except Exception as e:
+            yield {"type": "error", "message": f"OpenRouter error: {str(e)}"}
 
 
 if __name__ == "__main__":

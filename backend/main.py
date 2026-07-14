@@ -72,6 +72,8 @@ class URLIngestRequest(BaseModel):
 class ChatRequest(BaseModel):
     question: str
     provider: str = "auto"  # "gemini", "openrouter", or "auto"
+    history: List[dict] = []  # format: [{"role": "user"/"model", "content": "..."}]
+    filter_domain: Optional[str] = None
 
 
 class ChatResponse(BaseModel):
@@ -228,37 +230,17 @@ async def chat_stream(request: Request, chat_data: ChatRequest):
         try:
             yield f"data: {json.dumps({'type': 'thinking', 'message': 'Searching crawled pages...'})}\n\n"
 
-            from backend.rag.search import search_documents
-
-            # Search for relevant documents
-            search_results = search_documents(chat_data.question, n_results=5)
-
-            if not search_results:
-                yield f"data: {json.dumps({'type': 'answer', 'content': 'I could not find any relevant information in my indexed links.'})}\n\n"
-                yield f"data: {json.dumps({'type': 'done'})}\n\n"
-                return
-
-            # Send sources
-            sources = []
-            for result in search_results:
-                source = result['metadata'].get('source', 'unknown')
-                title = result['metadata'].get('title', '')
-                citation = source
-                if title:
-                    citation = f"{title} ({source})"
-                sources.append(citation)
-
-            yield f"data: {json.dumps({'type': 'sources', 'sources': list(set(sources))})}\n\n"
-            yield f"data: {json.dumps({'type': 'thinking', 'message': 'Generating response...'})}\n\n"
-
-            result = ask_question(
+            from backend.agents.planner import ask_question_stream
+            
+            # Stream the actual LLM tokens
+            for chunk in ask_question_stream(
                 chat_data.question,
-                verbose=False,
+                history=chat_data.history,
+                filter_domain=chat_data.filter_domain,
                 provider=chat_data.provider
-            )
-
-            # Send answer
-            yield f"data: {json.dumps({'type': 'answer', 'content': result['output']})}\n\n"
+            ):
+                yield f"data: {json.dumps(chunk)}\n\n"
+                
             yield f"data: {json.dumps({'type': 'done'})}\n\n"
 
         except Exception as e:
@@ -369,7 +351,10 @@ async def clear_database():
     """
     try:
         client = get_chroma_client()
-        client.reset()
+        try:
+            client.delete_collection("rag_collection")
+        except Exception:
+            pass  # Collection might not exist yet
         # Also clear BM25 index
         clear_bm25_index()
         return {

@@ -12,7 +12,7 @@ This hybrid approach ensures that both conceptual queries ("how to integrate log
 and exact-match queries ("EventType", "Syslog") return highly relevant results.
 """
 
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 from langchain_chroma import Chroma
 from backend.db.chroma import get_chroma_client
 from backend.rag.embed import get_embeddings
@@ -20,7 +20,7 @@ from backend.rag.bm25 import bm25_search
 from backend.rag.reranker import rerank
 
 
-def _vector_search(query: str, n_results: int = 10, min_score: float = 0.1) -> List[Dict[str, Any]]:
+def _vector_search(query: str, n_results: int = 10, min_score: float = 0.1, filter_domain: Optional[str] = None) -> List[Dict[str, Any]]:
     """
     Perform vector similarity search against ChromaDB.
     
@@ -37,7 +37,11 @@ def _vector_search(query: str, n_results: int = 10, min_score: float = 0.1) -> L
             embedding_function=embedding_function,
         )
         
-        results_with_scores = vector_store.similarity_search_with_score(query, k=n_results)
+        filter_args = None
+        if filter_domain:
+            filter_args = {"source": {"$contains": filter_domain}}
+
+        results_with_scores = vector_store.similarity_search_with_score(query, k=n_results, filter=filter_args)
         
         results = []
         for doc, distance in results_with_scores:
@@ -105,7 +109,7 @@ def _reciprocal_rank_fusion(
     return results
 
 
-def search_documents(query: str, n_results: int = 5, min_score: float = 0.3) -> List[Dict[str, Any]]:
+def search_documents(query: str, n_results: int = 5, min_score: float = 0.3, filter_domain: Optional[str] = None) -> List[Dict[str, Any]]:
     """
     Search for documents using the full hybrid pipeline:
     Vector Search + BM25 → RRF Fusion → Cross-Encoder Reranking.
@@ -114,6 +118,7 @@ def search_documents(query: str, n_results: int = 5, min_score: float = 0.3) -> 
         query: The search query
         n_results: Number of final results to return (default: 5)
         min_score: Minimum similarity score threshold for vector search
+        filter_domain: Optional substring to filter sources (e.g. "fluency.readme.io")
         
     Returns:
         List of dictionaries with 'content' and 'metadata' keys, reranked
@@ -123,7 +128,7 @@ def search_documents(query: str, n_results: int = 5, min_score: float = 0.3) -> 
     
     # Step 1: Vector search (semantic)
     print("   [1/4] Running vector search...")
-    vector_results = _vector_search(query, n_results=n_results * 3, min_score=0.1)
+    vector_results = _vector_search(query, n_results=n_results * 3, min_score=0.1, filter_domain=filter_domain)
     print(f"         Found {len(vector_results)} vector results")
     
     # Step 2: BM25 search (keyword)

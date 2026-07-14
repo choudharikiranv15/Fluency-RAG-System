@@ -17,6 +17,8 @@ import {
   Check
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
+import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
+import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import UploadArea from './components/UploadArea';
 
 // API Base URL
@@ -47,6 +49,7 @@ export default function App() {
   const [isThinking, setIsThinking] = useState(false);
   const [uploadStatus, setUploadStatus] = useState('idle');
   const [filesLoading, setFilesLoading] = useState(true);
+  const [filterDomain, setFilterDomain] = useState('');
 
   const messagesEndRef = useRef(null);
 
@@ -85,7 +88,6 @@ export default function App() {
 
   const handleDeleteUrl = async (url, e) => {
     e.stopPropagation();
-    if (!confirm(`Are you sure you want to delete this crawled link and remove all its text chunks from the search index?\n\n${url}`)) return;
 
     setFilesLoading(true);
     try {
@@ -100,8 +102,6 @@ export default function App() {
   };
 
   const handleClearDatabase = async () => {
-    if (!confirm("⚠️ WARNING: This will delete ALL crawled links and the search database. Are you sure?")) return;
-
     setFilesLoading(true);
     try {
       await axios.delete(`${API_URL}/clear`);
@@ -161,42 +161,86 @@ export default function App() {
     setInput('');
     setMessages(prev => [...prev, { role: 'user', content: question }]);
     setIsThinking(true);
+    
+    // Create history for backend (skip the first welcome message if it's there)
+    const history = messages
+      .filter((msg, i) => i !== 0 || msg.role !== 'assistant' || !msg.content.includes('# Welcome'))
+      .map(msg => ({ role: msg.role, content: msg.content }));
 
     try {
-      const response = await axios.post(`${API_URL}/chat`, {
-        question: question,
-        provider: 'auto'
+      // Add empty assistant message that we will stream into
+      setMessages(prev => [...prev, {
+        role: 'assistant',
+        content: '',
+        sources: [],
+        context: ''
+      }]);
+
+      const response = await fetch(`${API_URL}/chat/stream`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          question: question,
+          history: history,
+          filter_domain: filterDomain || null,
+          provider: 'auto'
+        })
       });
 
-      setMessages(prev => [...prev, {
-        role: 'assistant',
-        content: response.data.answer,
-        sources: response.data.sources,
-        context: response.data.context
-      }]);
-    } catch (error) {
-      console.error(error);
-      let errorMsg = '**Error**: Something went wrong. ';
-
-      if (error.response) {
-        const status = error.response.status;
-        const detail = error.response.data?.detail || '';
-
-        if (status === 429) {
-          errorMsg = '**⏱️ Rate Limit**: Too many requests! Please wait a minute.';
-        } else if (status === 400) {
-          errorMsg = `**❌ Invalid Request**: ${detail}`;
-        } else {
-          errorMsg = `**Error**: ${detail || 'Unknown error occurred'}`;
-        }
-      } else if (error.request) {
-        errorMsg = '**🔌 Connection Error**: Cannot reach the server on port 8000.';
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
       }
 
-      setMessages(prev => [...prev, {
-        role: 'assistant',
-        content: errorMsg
-      }]);
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      
+      let done = false;
+      let currentContent = '';
+      let currentSources = [];
+
+      while (!done) {
+        const { value, done: readerDone } = await reader.read();
+        done = readerDone;
+        if (value) {
+          const chunk = decoder.decode(value, { stream: true });
+          const lines = chunk.split('\n\n');
+          
+          for (const line of lines) {
+            if (line.startsWith('data: ')) {
+              try {
+                const data = JSON.parse(line.slice(6));
+                
+                if (data.type === 'answer') {
+                  currentContent += data.content;
+                  setMessages(prev => {
+                    const newMsgs = [...prev];
+                    newMsgs[newMsgs.length - 1].content = currentContent;
+                    return newMsgs;
+                  });
+                } else if (data.type === 'sources') {
+                  currentSources = data.sources;
+                  setMessages(prev => {
+                    const newMsgs = [...prev];
+                    newMsgs[newMsgs.length - 1].sources = currentSources;
+                    return newMsgs;
+                  });
+                } else if (data.type === 'error') {
+                   throw new Error(data.message);
+                }
+              } catch (e) {
+                // Ignore parse errors on incomplete chunks
+              }
+            }
+          }
+        }
+      }
+    } catch (error) {
+      console.error(error);
+      setMessages(prev => {
+        const newMsgs = [...prev];
+        newMsgs[newMsgs.length - 1].content = `**Error**: ${error.message || 'Something went wrong.'}`;
+        return newMsgs;
+      });
     } finally {
       setIsThinking(false);
     }
@@ -313,7 +357,27 @@ export default function App() {
                     )}
 
                     <div className="prose prose-invert prose-p:leading-relaxed prose-pre:p-0 max-w-none text-[#ECECEC] prose-headings:font-semibold prose-a:text-blue-400 hover:prose-a:text-blue-300">
-                      <ReactMarkdown>
+                      <ReactMarkdown
+                        components={{
+                          code({node, inline, className, children, ...props}) {
+                            const match = /language-(\w+)/.exec(className || '')
+                            return !inline && match ? (
+                              <SyntaxHighlighter
+                                {...props}
+                                children={String(children).replace(/\n$/, '')}
+                                style={vscDarkPlus}
+                                language={match[1]}
+                                PreTag="div"
+                                className="rounded-md border border-[#444] text-sm my-4"
+                              />
+                            ) : (
+                              <code {...props} className="bg-[#333] px-1.5 py-0.5 rounded text-sm text-pink-300">
+                                {children}
+                              </code>
+                            )
+                          }
+                        }}
+                      >
                         {msg.content}
                       </ReactMarkdown>
 
@@ -395,8 +459,27 @@ export default function App() {
         </div>
 
         {/* Input Area */}
-        <div className="w-full flex-shrink-0 bg-gradient-to-t from-[#212121] via-[#212121] to-transparent pt-10 pb-8">
+        <div className="w-full flex-shrink-0 bg-gradient-to-t from-[#212121] via-[#212121] to-transparent pt-4 pb-8">
           <div className="max-w-3xl mx-auto px-4">
+            
+            {/* Filter Domain Dropdown */}
+            {files.length > 0 && (
+              <div className="mb-2 flex justify-end">
+                <select 
+                  className="bg-[#2F2F2F] text-xs text-[#ECECEC] border border-[#444] rounded px-2 py-1 outline-none"
+                  value={filterDomain}
+                  onChange={(e) => setFilterDomain(e.target.value)}
+                >
+                  <option value="">All Knowledge Base</option>
+                  {Array.from(new Set(files.map(url => {
+                    try { return new URL(url).hostname; } catch(e) { return url; }
+                  }))).map((domain, i) => (
+                    <option key={i} value={domain}>Only {domain}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            
             <div className="relative group">
               <form onSubmit={handleSendMessage} className="relative flex items-end gap-2 bg-[#2F2F2F] border border-[#444] rounded-2xl px-4 py-3 shadow-lg focus-within:ring-1 focus-within:ring-white/20 hover:border-[#555] transition-all">
                 <textarea
